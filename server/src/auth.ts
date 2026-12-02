@@ -2,12 +2,7 @@ import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { userStore, refreshStore } from "./store.js";
-import {
-  signAccessToken,
-  signRefreshToken,
-  verifyRefreshToken,
-  refreshTtlMs,
-} from "./tokens.js";
+import { signAccessToken, signRefreshToken, verifyRefreshToken, refreshTtlMs } from "./tokens.js";
 import { env } from "./env.js";
 import { requireAuth } from "./middleware.js";
 

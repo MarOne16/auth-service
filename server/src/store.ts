@@ -1,4 +1,8 @@
-import { PrismaClient, type User as UserRow, type RefreshToken as RefreshRow } from "@prisma/client";
+import {
+  PrismaClient,
+  type User as UserRow,
+  type RefreshToken as RefreshRow,
+} from "@prisma/client";
 
 export type Role = "user" | "admin";
 
