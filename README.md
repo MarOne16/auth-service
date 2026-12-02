@@ -1,7 +1,13 @@
 # auth-service
 
+<!-- Replace <owner> once pushed: -->
+<!-- ![CI](https://github.com/<owner>/auth-service/actions/workflows/ci.yml/badge.svg) -->
+
 An original sample authentication service, built from scratch for portfolio use. No employer
 code — this is my own implementation of patterns I know well.
+
+CI (`.github/workflows/ci.yml`) spins up Postgres, applies migrations, and runs typecheck +
+tests (with the integration tests active) + build on every push and PR.
 
 ## What it demonstrates
 - Email/password auth with **bcrypt** hashing
