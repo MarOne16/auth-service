@@ -14,6 +14,7 @@ tests (with the integration tests active) + build on every push and PR.
 - Email/password auth with **bcrypt** hashing
 - **Short-lived access tokens** (JWT) + **httpOnly refresh-token cookie**
 - **Refresh-token rotation** with server-side revocation
+- **TOTP two-factor auth** (authenticator apps) with single-use **recovery codes**
 - **Role-based access control** (`requireAuth`, `requireRole`)
 - Input validation with **zod**
 - **PostgreSQL via Prisma** — typed schema, tracked SQL migrations, seed script
@@ -71,14 +72,28 @@ migration) — prefer `db:deploy` / `db:migrate` so schema changes stay version-
 
 ## API
 
-| Method | Path           | Purpose                               |
-| ------ | -------------- | ------------------------------------- |
-| POST   | /auth/register | create an account                     |
-| POST   | /auth/login    | get access token + refresh cookie     |
-| POST   | /auth/refresh  | rotate refresh, mint new access token |
-| POST   | /auth/logout   | revoke refresh, clear cookie          |
-| GET    | /auth/me       | current user (requires access token)  |
-| GET    | /admin/ping    | admin-only (RBAC demo)                |
+| Method | Path              | Purpose                                     |
+| ------ | ----------------- | ------------------------------------------- |
+| POST   | /auth/register    | create an account                           |
+| POST   | /auth/login       | get access token + refresh cookie           |
+| POST   | /auth/refresh     | rotate refresh, mint new access token       |
+| POST   | /auth/logout      | revoke refresh, clear cookie                |
+| GET    | /auth/me          | current user (requires access token)        |
+| GET    | /admin/ping       | admin-only (RBAC demo)                      |
+| GET    | /auth/mfa/status  | whether 2FA is enabled (auth)               |
+| POST   | /auth/mfa/setup   | start 2FA, returns otpauth + QR (auth)      |
+| POST   | /auth/mfa/enable  | confirm code, returns recovery codes (auth) |
+| POST   | /auth/mfa/disable | turn off 2FA with a code (auth)             |
+| POST   | /auth/mfa/verify  | exchange MFA challenge + code for a session |
+
+### Two-factor auth (TOTP)
+
+When 2FA is on, `POST /auth/login` returns `{ mfaRequired: true, mfaToken }` instead of a
+session — no tokens are issued yet. The client then calls `POST /auth/mfa/verify` with that
+short-lived `mfaToken` and either a 6-digit TOTP code or a one-time recovery code to get the
+access token + refresh cookie. Secrets live in `users.totpSecret`; recovery codes are stored
+**bcrypt-hashed** in `recovery_codes` and consumed on use. The React client includes the login
+challenge screen and an enable/disable panel (QR + recovery-code display).
 
 ## Data layer
 

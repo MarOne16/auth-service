@@ -17,10 +17,25 @@ model User {
   email         String         @unique
   passwordHash  String
   role          Role           @default(user)
+  totpSecret    String?
+  mfaEnabled    Boolean        @default(false)
   createdAt     DateTime       @default(now())
   refreshTokens RefreshToken[]
+  recoveryCodes RecoveryCode[]
 
   @@map("users")
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("recovery_codes")
 }
 
 model RefreshToken {

@@ -1,27 +1,21 @@
-import { Router, type Response } from "express";
+import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { userStore, refreshStore } from "./store.js";
-import { signAccessToken, signRefreshToken, verifyRefreshToken, refreshTtlMs } from "./tokens.js";
-import { env } from "./env.js";
+import {
+  signAccessToken,
+  signRefreshToken,
+  verifyRefreshToken,
+  signMfaToken,
+  refreshTtlMs,
+} from "./tokens.js";
 import { requireAuth } from "./middleware.js";
+import { REFRESH_COOKIE, setRefreshCookie, issueSession } from "./session.js";
 
 const credentials = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(200),
 });
-
-const REFRESH_COOKIE = "rt";
-
-function setRefreshCookie(res: Response, token: string) {
-  res.cookie(REFRESH_COOKIE, token, {
-    httpOnly: true,
-    secure: env.isProd,
-    sameSite: "lax",
-    maxAge: refreshTtlMs,
-    path: "/auth",
-  });
-}
 
 export const authRouter = Router();
 
@@ -50,16 +44,11 @@ authRouter.post("/login", async (req, res) => {
     return res.status(401).json({ error: "invalid_credentials" });
   }
 
-  const record = await refreshStore.issue(user.id, refreshTtlMs);
-  const refreshToken = signRefreshToken({ sub: user.id, jti: record.id });
-  const accessToken = signAccessToken({
-    sub: user.id,
-    email: user.email,
-    role: user.role,
-  });
+  if (user.mfaEnabled) {
+    return res.json({ mfaRequired: true, mfaToken: signMfaToken(user.id) });
+  }
 
-  setRefreshCookie(res, refreshToken);
-  return res.json({ accessToken, user: { id: user.id, email: user.email, role: user.role } });
+  return res.json(await issueSession(res, user));
 });
 
 authRouter.post("/refresh", async (req, res) => {

@@ -31,6 +31,17 @@ export interface AuthUser {
   role: "user" | "admin";
 }
 
+export interface Session {
+  accessToken: string;
+  user: AuthUser;
+}
+
+export type LoginResult = Session | { mfaRequired: true; mfaToken: string };
+
+export function isMfaChallenge(r: LoginResult): r is { mfaRequired: true; mfaToken: string } {
+  return "mfaRequired" in r;
+}
+
 export const api = {
   register(email: string, password: string) {
     return request<{ id: string; email: string }>("/auth/register", {
@@ -39,9 +50,35 @@ export const api = {
     });
   },
   login(email: string, password: string) {
-    return request<{ accessToken: string; user: AuthUser }>("/auth/login", {
+    return request<LoginResult>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    });
+  },
+  mfaVerify(mfaToken: string, code: string) {
+    return request<Session>("/auth/mfa/verify", {
+      method: "POST",
+      body: JSON.stringify({ mfaToken, code }),
+    });
+  },
+  mfaStatus() {
+    return request<{ mfaEnabled: boolean }>("/auth/mfa/status");
+  },
+  mfaSetup() {
+    return request<{ otpauth: string; qrDataUrl: string }>("/auth/mfa/setup", {
+      method: "POST",
+    });
+  },
+  mfaEnable(code: string) {
+    return request<{ enabled: true; recoveryCodes: string[] }>("/auth/mfa/enable", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  },
+  mfaDisable(code: string) {
+    return request<void>("/auth/mfa/disable", {
+      method: "POST",
+      body: JSON.stringify({ code }),
     });
   },
   refresh() {

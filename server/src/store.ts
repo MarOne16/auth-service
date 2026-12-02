@@ -11,6 +11,7 @@ export interface User {
   email: string;
   passwordHash: string;
   role: Role;
+  mfaEnabled: boolean;
   createdAt: number;
 }
 
@@ -19,6 +20,11 @@ export interface RefreshRecord {
   userId: string;
   revoked: boolean;
   expiresAt: number;
+}
+
+export interface RecoveryCodeRecord {
+  id: string;
+  codeHash: string;
 }
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
@@ -35,6 +41,7 @@ function toUser(row: UserRow): User {
     email: row.email,
     passwordHash: row.passwordHash,
     role: row.role as Role,
+    mfaEnabled: row.mfaEnabled,
     createdAt: row.createdAt.getTime(),
   };
 }
@@ -62,6 +69,43 @@ export const userStore = {
   async findById(id: string): Promise<User | undefined> {
     const row = await prisma.user.findUnique({ where: { id } });
     return row ? toUser(row) : undefined;
+  },
+  async getTotpSecret(userId: string): Promise<string | null> {
+    const row = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { totpSecret: true },
+    });
+    return row?.totpSecret ?? null;
+  },
+  async setTotpSecret(userId: string, secret: string | null): Promise<void> {
+    await prisma.user.update({ where: { id: userId }, data: { totpSecret: secret } });
+  },
+  async setMfaEnabled(userId: string, enabled: boolean): Promise<void> {
+    await prisma.user.update({ where: { id: userId }, data: { mfaEnabled: enabled } });
+  },
+};
+
+export const recoveryStore = {
+  async replaceAll(userId: string, codeHashes: string[]): Promise<void> {
+    await prisma.$transaction([
+      prisma.recoveryCode.deleteMany({ where: { userId } }),
+      prisma.recoveryCode.createMany({
+        data: codeHashes.map((codeHash) => ({ userId, codeHash })),
+      }),
+    ]);
+  },
+  async listActive(userId: string): Promise<RecoveryCodeRecord[]> {
+    const rows = await prisma.recoveryCode.findMany({
+      where: { userId, usedAt: null },
+      select: { id: true, codeHash: true },
+    });
+    return rows;
+  },
+  async markUsed(id: string): Promise<void> {
+    await prisma.recoveryCode.update({ where: { id }, data: { usedAt: new Date() } });
+  },
+  async deleteAll(userId: string): Promise<void> {
+    await prisma.recoveryCode.deleteMany({ where: { userId } });
   },
 };
 
