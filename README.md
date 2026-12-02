@@ -9,7 +9,7 @@ code — this is my own implementation of patterns I know well.
 - **Refresh-token rotation** with server-side revocation
 - **Role-based access control** (`requireAuth`, `requireRole`)
 - Input validation with **zod**
-- **PostgreSQL via Prisma** — typed schema, migrations, seed script
+- **PostgreSQL via Prisma** — typed schema, tracked SQL migrations, seed script
 - A small **React** client showing the full login / refresh / logout loop
 
 ## Layout
@@ -26,7 +26,7 @@ npm install
 cp .env.example .env
 
 docker compose up -d          # starts Postgres on :5432
-npm run db:push               # create tables from the Prisma schema
+npm run db:deploy             # apply committed migrations
 npm run db:seed               # optional: admin@example.com / changeme123
 
 npm run dev                   # http://localhost:4000
@@ -37,10 +37,14 @@ npm install
 npm run dev                   # http://localhost:5173
 ```
 
-Use migrations instead of `db:push` when you want a tracked history:
+### Migrations
+A tracked migration history lives in `prisma/migrations/`.
 ```bash
-npm run db:migrate            # prisma migrate dev
+npm run db:deploy             # apply existing migrations (CI / fresh DB / prod)
+npm run db:migrate            # create a new migration after editing the schema (dev)
 ```
+`db:push` is also available for throwaway prototyping (applies the schema without recording a
+migration) — prefer `db:deploy` / `db:migrate` so schema changes stay version-controlled.
 
 ## API
 | Method | Path            | Purpose                                  |
