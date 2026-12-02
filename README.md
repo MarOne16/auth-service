@@ -10,6 +10,7 @@ CI (`.github/workflows/ci.yml`) spins up Postgres, applies migrations, and runs 
 tests (with the integration tests active) + build on every push and PR.
 
 ## What it demonstrates
+
 - Email/password auth with **bcrypt** hashing
 - **Short-lived access tokens** (JWT) + **httpOnly refresh-token cookie**
 - **Refresh-token rotation** with server-side revocation
@@ -19,12 +20,14 @@ tests (with the integration tests active) + build on every push and PR.
 - A small **React** client showing the full login / refresh / logout loop
 
 ## Layout
+
 ```
 server/   Express + TypeScript API
 web/      React + TypeScript client (Vite)
 ```
 
 ## Run it
+
 ```bash
 # terminal 1 — API
 cd server
@@ -43,26 +46,42 @@ npm install
 npm run dev                   # http://localhost:5173
 ```
 
+### Pre-commit hooks
+
+Husky + lint-staged run ESLint (`--fix`) and Prettier on staged files before each commit.
+Activate them once per clone by installing the root tooling:
+
+```bash
+npm install        # at the repo root — sets up the git hook
+```
+
+On commit, only staged files are checked, each with its own package's ESLint/Prettier config.
+
 ### Migrations
+
 A tracked migration history lives in `prisma/migrations/`.
+
 ```bash
 npm run db:deploy             # apply existing migrations (CI / fresh DB / prod)
 npm run db:migrate            # create a new migration after editing the schema (dev)
 ```
+
 `db:push` is also available for throwaway prototyping (applies the schema without recording a
 migration) — prefer `db:deploy` / `db:migrate` so schema changes stay version-controlled.
 
 ## API
-| Method | Path            | Purpose                                  |
-|--------|-----------------|------------------------------------------|
-| POST   | /auth/register  | create an account                        |
-| POST   | /auth/login     | get access token + refresh cookie        |
-| POST   | /auth/refresh   | rotate refresh, mint new access token    |
-| POST   | /auth/logout    | revoke refresh, clear cookie             |
-| GET    | /auth/me        | current user (requires access token)     |
-| GET    | /admin/ping     | admin-only (RBAC demo)                    |
+
+| Method | Path           | Purpose                               |
+| ------ | -------------- | ------------------------------------- |
+| POST   | /auth/register | create an account                     |
+| POST   | /auth/login    | get access token + refresh cookie     |
+| POST   | /auth/refresh  | rotate refresh, mint new access token |
+| POST   | /auth/logout   | revoke refresh, clear cookie          |
+| GET    | /auth/me       | current user (requires access token)  |
+| GET    | /admin/ping    | admin-only (RBAC demo)                |
 
 ## Data layer
+
 `prisma/schema.prisma` defines `User` and `RefreshToken` (with a `Role` enum and a cascade from
 user to tokens). `src/store.ts` wraps Prisma and maps rows back to small domain types (`User`,
 `RefreshRecord`), so the route handlers depend on the store's shape — not on Prisma directly.
@@ -70,8 +89,10 @@ Swapping or mocking the data layer means changing one file. Secrets and `DATABAS
 env; never commit a real `.env`.
 
 ## Tests
+
 ```bash
 cd server && npm test
 ```
+
 The token tests always run. The store tests are integration tests that run only when
 `DATABASE_URL` is set (point it at a disposable test database); otherwise they skip.
