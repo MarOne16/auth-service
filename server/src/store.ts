@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { PrismaClient, type User as UserRow, type RefreshToken as RefreshRow } from "@prisma/client";
 
 export type Role = "user" | "admin";
 
@@ -17,52 +17,66 @@ export interface RefreshRecord {
   expiresAt: number;
 }
 
-const users = new Map<string, User>();
-const usersByEmail = new Map<string, string>();
-const refreshTokens = new Map<string, RefreshRecord>();
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({ log: process.env.NODE_ENV === "production" ? ["error"] : ["warn", "error"] });
+
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    email: row.email,
+    passwordHash: row.passwordHash,
+    role: row.role as Role,
+    createdAt: row.createdAt.getTime(),
+  };
+}
+
+function toRefresh(row: RefreshRow): RefreshRecord {
+  return {
+    id: row.id,
+    userId: row.userId,
+    revoked: row.revoked,
+    expiresAt: row.expiresAt.getTime(),
+  };
+}
 
 export const userStore = {
-  create(email: string, passwordHash: string, role: Role = "user"): User {
-    const user: User = {
-      id: randomUUID(),
-      email,
-      passwordHash,
-      role,
-      createdAt: Date.now(),
-    };
-    users.set(user.id, user);
-    usersByEmail.set(email.toLowerCase(), user.id);
-    return user;
+  async create(email: string, passwordHash: string, role: Role = "user"): Promise<User> {
+    const row = await prisma.user.create({
+      data: { email: email.toLowerCase(), passwordHash, role },
+    });
+    return toUser(row);
   },
-  findByEmail(email: string): User | undefined {
-    const id = usersByEmail.get(email.toLowerCase());
-    return id ? users.get(id) : undefined;
+  async findByEmail(email: string): Promise<User | undefined> {
+    const row = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    return row ? toUser(row) : undefined;
   },
-  findById(id: string): User | undefined {
-    return users.get(id);
+  async findById(id: string): Promise<User | undefined> {
+    const row = await prisma.user.findUnique({ where: { id } });
+    return row ? toUser(row) : undefined;
   },
 };
 
 export const refreshStore = {
-  issue(userId: string, ttlMs: number): RefreshRecord {
-    const record: RefreshRecord = {
-      id: randomUUID(),
-      userId,
-      revoked: false,
-      expiresAt: Date.now() + ttlMs,
-    };
-    refreshTokens.set(record.id, record);
-    return record;
+  async issue(userId: string, ttlMs: number): Promise<RefreshRecord> {
+    const row = await prisma.refreshToken.create({
+      data: { userId, expiresAt: new Date(Date.now() + ttlMs) },
+    });
+    return toRefresh(row);
   },
-  get(id: string): RefreshRecord | undefined {
-    return refreshTokens.get(id);
+  async get(id: string): Promise<RefreshRecord | undefined> {
+    const row = await prisma.refreshToken.findUnique({ where: { id } });
+    return row ? toRefresh(row) : undefined;
   },
-  revoke(id: string): void {
-    const record = refreshTokens.get(id);
-    if (record) record.revoked = true;
+  async revoke(id: string): Promise<void> {
+    await prisma.refreshToken.updateMany({ where: { id }, data: { revoked: true } });
   },
-  rotate(id: string, userId: string, ttlMs: number): RefreshRecord {
-    this.revoke(id);
+  async rotate(id: string, userId: string, ttlMs: number): Promise<RefreshRecord> {
+    await this.revoke(id);
     return this.issue(userId, ttlMs);
   },
 };

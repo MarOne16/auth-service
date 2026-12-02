@@ -35,12 +35,12 @@ authRouter.post("/register", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "invalid_input" });
 
   const { email, password } = parsed.data;
-  if (userStore.findByEmail(email)) {
+  if (await userStore.findByEmail(email)) {
     return res.status(409).json({ error: "email_taken" });
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = userStore.create(email, passwordHash);
+  const user = await userStore.create(email, passwordHash);
   return res.status(201).json({ id: user.id, email: user.email });
 });
 
@@ -49,13 +49,13 @@ authRouter.post("/login", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "invalid_input" });
 
   const { email, password } = parsed.data;
-  const user = userStore.findByEmail(email);
+  const user = await userStore.findByEmail(email);
   const ok = user && (await bcrypt.compare(password, user.passwordHash));
   if (!user || !ok) {
     return res.status(401).json({ error: "invalid_credentials" });
   }
 
-  const record = refreshStore.issue(user.id, refreshTtlMs);
+  const record = await refreshStore.issue(user.id, refreshTtlMs);
   const refreshToken = signRefreshToken({ sub: user.id, jti: record.id });
   const accessToken = signAccessToken({
     sub: user.id,
@@ -67,7 +67,7 @@ authRouter.post("/login", async (req, res) => {
   return res.json({ accessToken, user: { id: user.id, email: user.email, role: user.role } });
 });
 
-authRouter.post("/refresh", (req, res) => {
+authRouter.post("/refresh", async (req, res) => {
   const token = req.cookies?.[REFRESH_COOKIE];
   if (!token) return res.status(401).json({ error: "missing_refresh" });
 
@@ -78,15 +78,15 @@ authRouter.post("/refresh", (req, res) => {
     return res.status(401).json({ error: "invalid_refresh" });
   }
 
-  const record = refreshStore.get(claims.jti);
+  const record = await refreshStore.get(claims.jti);
   if (!record || record.revoked || record.expiresAt < Date.now()) {
     return res.status(401).json({ error: "refresh_revoked" });
   }
 
-  const user = userStore.findById(claims.sub);
+  const user = await userStore.findById(claims.sub);
   if (!user) return res.status(401).json({ error: "unknown_user" });
 
-  const rotated = refreshStore.rotate(record.id, user.id, refreshTtlMs);
+  const rotated = await refreshStore.rotate(record.id, user.id, refreshTtlMs);
   const refreshToken = signRefreshToken({ sub: user.id, jti: rotated.id });
   const accessToken = signAccessToken({
     sub: user.id,
@@ -98,12 +98,12 @@ authRouter.post("/refresh", (req, res) => {
   return res.json({ accessToken });
 });
 
-authRouter.post("/logout", (req, res) => {
+authRouter.post("/logout", async (req, res) => {
   const token = req.cookies?.[REFRESH_COOKIE];
   if (token) {
     try {
       const claims = verifyRefreshToken(token);
-      refreshStore.revoke(claims.jti);
+      await refreshStore.revoke(claims.jti);
     } catch {
       void 0;
     }

@@ -9,6 +9,7 @@ code — this is my own implementation of patterns I know well.
 - **Refresh-token rotation** with server-side revocation
 - **Role-based access control** (`requireAuth`, `requireRole`)
 - Input validation with **zod**
+- **PostgreSQL via Prisma** — typed schema, migrations, seed script
 - A small **React** client showing the full login / refresh / logout loop
 
 ## Layout
@@ -19,16 +20,26 @@ web/      React + TypeScript client (Vite)
 
 ## Run it
 ```bash
-# terminal 1
+# terminal 1 — API
 cd server
 npm install
 cp .env.example .env
-npm run dev        # http://localhost:4000
 
-# terminal 2
+docker compose up -d          # starts Postgres on :5432
+npm run db:push               # create tables from the Prisma schema
+npm run db:seed               # optional: admin@example.com / changeme123
+
+npm run dev                   # http://localhost:4000
+
+# terminal 2 — web client
 cd web
 npm install
-npm run dev        # http://localhost:5173
+npm run dev                   # http://localhost:5173
+```
+
+Use migrations instead of `db:push` when you want a tracked history:
+```bash
+npm run db:migrate            # prisma migrate dev
 ```
 
 ## API
@@ -41,12 +52,16 @@ npm run dev        # http://localhost:5173
 | GET    | /auth/me        | current user (requires access token)     |
 | GET    | /admin/ping     | admin-only (RBAC demo)                    |
 
-## Notes
-The store is in-memory to keep the demo self-contained; the `store.ts` interfaces are shaped so
-a real database (Postgres/Prisma) drops in without touching the route logic. Secrets come from
+## Data layer
+`prisma/schema.prisma` defines `User` and `RefreshToken` (with a `Role` enum and a cascade from
+user to tokens). `src/store.ts` wraps Prisma and maps rows back to small domain types (`User`,
+`RefreshRecord`), so the route handlers depend on the store's shape — not on Prisma directly.
+Swapping or mocking the data layer means changing one file. Secrets and `DATABASE_URL` come from
 env; never commit a real `.env`.
 
 ## Tests
 ```bash
 cd server && npm test
 ```
+The token tests always run. The store tests are integration tests that run only when
+`DATABASE_URL` is set (point it at a disposable test database); otherwise they skip.

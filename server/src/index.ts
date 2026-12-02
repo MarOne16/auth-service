@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import { env } from "./env.js";
 import { authRouter } from "./auth.js";
 import { requireAuth, requireRole } from "./middleware.js";
+import { prisma } from "./store.js";
 
 const app = express();
 
@@ -19,6 +20,15 @@ app.get("/admin/ping", requireAuth, requireRole("admin"), (_req, res) => {
   res.json({ ok: true, scope: "admin" });
 });
 
-app.listen(env.port, () => {
+const server = app.listen(env.port, () => {
   console.log(`auth-service listening on http://localhost:${env.port}`);
 });
+
+async function shutdown() {
+  server.close();
+  await prisma.$disconnect();
+  process.exit(0);
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

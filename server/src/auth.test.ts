@@ -5,7 +5,7 @@ import {
   signRefreshToken,
   verifyRefreshToken,
 } from "./tokens.js";
-import { userStore, refreshStore } from "./store.js";
+import { userStore, refreshStore, prisma } from "./store.js";
 
 describe("tokens", () => {
   it("round-trips an access token", () => {
@@ -22,16 +22,21 @@ describe("tokens", () => {
   });
 });
 
-describe("stores", () => {
-  it("creates and finds a user by email", () => {
-    const user = userStore.create("Case@Test.com", "hash");
-    expect(userStore.findByEmail("case@test.com")?.id).toBe(user.id);
+describe.skipIf(!process.env.DATABASE_URL)("stores (integration)", () => {
+  it("creates and finds a user by email (case-insensitive)", async () => {
+    const email = `case+${Date.now()}@test.com`;
+    const user = await userStore.create(email.toUpperCase(), "hash");
+    const found = await userStore.findByEmail(email.toLowerCase());
+    expect(found?.id).toBe(user.id);
+    await prisma.user.delete({ where: { id: user.id } });
   });
 
-  it("rotation revokes the old refresh record", () => {
-    const first = refreshStore.issue("u1", 1000);
-    const next = refreshStore.rotate(first.id, "u1", 1000);
-    expect(refreshStore.get(first.id)?.revoked).toBe(true);
+  it("rotation revokes the old refresh record", async () => {
+    const user = await userStore.create(`rot+${Date.now()}@test.com`, "hash");
+    const first = await refreshStore.issue(user.id, 1000);
+    const next = await refreshStore.rotate(first.id, user.id, 1000);
+    expect((await refreshStore.get(first.id))?.revoked).toBe(true);
     expect(next.revoked).toBe(false);
+    await prisma.user.delete({ where: { id: user.id } });
   });
 });
