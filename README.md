@@ -111,3 +111,10 @@ cd server && npm test
 
 The token tests always run. The store tests are integration tests that run only when
 `DATABASE_URL` is set (point it at a disposable test database); otherwise they skip.
+
+The web client has its own **Vitest + Testing Library** suite (API behaviour and the login
+view):
+
+```bash
+cd web && npm test
+```
